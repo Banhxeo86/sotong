@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>연수 소통방</title>
+<meta name="claude:search" content="학교 운동장에서 캐릭터를 움직이며 참여하는 연수 소통방. 발표자가 장면을 넘기면 질문 게시판, 구역으로 모이기, O X 문제, 실습 문장 복사 화면으로 바뀐다. 의견을 모아 크게 보여 주고 파일로 저장한다.">
+<meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+@font-face{font-family:Galmuri11;src:url(Galmuri11.woff2) format('woff2');font-display:swap}@font-face{font-family:Galmuri11;font-weight:700;src:url(Galmuri11-Bold.woff2) format('woff2');font-display:swap}
+:root{color-scheme:light;--ink:#1d2433;--sub:#5a6478;--blue:#1f4fd8;--red:#d8432f;--sand:#e9c48f;--line:#d9dee8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{font:16px/1.5 Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:var(--ink);background:#9fd0ee;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:10px;padding:0 16px;background:#eef1f7;font-weight:600;cursor:pointer}
+button:hover{background:#e2e7f1}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
+button.p{background:var(--blue);color:#fff}button.p:hover{background:#1a43b8}
+button[aria-pressed=true]{background:var(--ink);color:#fff}
+input,textarea{width:100%;border:1.5px solid #aeb7c8;border-radius:10px;padding:10px 12px;background:#fff;font-size:16px}
+[hidden]{display:none!important}
+#app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr) auto}
+#top{grid-column:1/-1;background:#fff;padding:14px 24px;display:flex;gap:20px;align-items:center;min-height:84px}
+#q{font-size:clamp(20px,2.3vw,38px);font-weight:800;line-height:1.25;margin:0;flex:1;letter-spacing:-.01em}
+#meta{font-size:15px;color:var(--sub);white-space:nowrap;text-align:right}
+#timer{font-size:32px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--red)}
+#stage{position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#side{background:#fff;display:flex;flex-direction:column;overflow:hidden;border-left:1px solid var(--line)}
+#side h2{font-size:18px;margin:0;padding:18px 20px 8px}
+#list{flex:1;overflow:auto;padding:4px 20px 20px;display:flex;flex-direction:column;gap:0}
+.note{padding:14px 0;border-bottom:1px solid var(--line)}
+.note p{margin:0;font-size:18px;font-weight:600;line-height:1.45}
+.note div{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--sub);margin-top:4px}
+.note div span{flex:1}.note button{min-height:36px;padding:0 12px;font-size:14px}
+#write{padding:14px 20px 18px;border-top:1px solid var(--line);display:grid;gap:8px}
+#task{padding:4px 20px 20px;overflow:auto;flex:1}
+.req{background:#f3f5fa;border-radius:16px 16px 4px 16px;padding:16px 18px;font-size:19px;font-weight:600;line-height:1.5;margin:10px 0}
+#task h3{font-size:16px;margin:18px 0 4px}#task ul{margin:0;padding-left:20px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+#bar{grid-column:1/-1;background:#fff;border-top:1px solid var(--line);padding:10px 24px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#bar form{display:flex;gap:8px;flex:1;max-width:560px}#bar button{flex:none}
+#prog{max-width:420px;min-height:44px;border:1.5px solid #aeb7c8;border-radius:10px;padding:0 10px;font:inherit;background:#fff;color:inherit}
+#ans{position:absolute;left:50%;top:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:16px 28px;border-radius:14px;font-size:clamp(18px,1.8vw,28px);font-weight:700;max-width:88%;text-align:center}
+#big{position:absolute;inset:0;background:var(--blue);color:#fff;display:flex;flex-direction:column;justify-content:center;padding:6%;gap:24px}
+#big p{font-size:clamp(30px,4.6vw,76px);font-weight:800;line-height:1.3;margin:0}#big span{font-size:24px}
+#big button{align-self:flex-start}
+#join{position:fixed;inset:0;display:grid;place-items:center;padding:16px;overflow:auto;background:rgba(29,36,51,.35)}
+#join form{background:#fff;border-radius:20px;padding:22px 28px;width:min(620px,100%);display:grid;gap:11px}
+#join h1{font-size:32px;margin:0;line-height:1.15}#join p{margin:0;color:var(--sub)}
+#face{display:flex;gap:14px;align-items:center}#pv{position:static;width:96px;height:138px;flex:none;background:#e6bf88;border-radius:12px}#pv,#cast canvas{image-rendering:pixelated}#cast{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px;max-height:164px;overflow:auto}#cast button{padding:4px 0;min-height:76px;background:#f3e2c4;display:grid;place-items:center}#cast button[aria-pressed=true]{background:#1f4fd8}#cast canvas{position:static;width:48px;height:69px}
+#qr{position:absolute;right:20px;top:20px;background:#fff;padding:18px;border-radius:14px;text-align:center;font-size:17px;font-weight:700;max-width:300px}
+#qr img,#qr svg{width:220px;height:220px;display:block;margin:0 auto 6px}
+#msg{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:10px 18px}
+@media(max-width:860px){#app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 42% minmax(0,1fr) auto}#top{padding:10px 16px;min-height:0}#side{border-left:0}#bar{padding:8px 16px}#meta{display:none}#qr{display:none}}
+</style></head><body>
+<div id="app">
+ <header id="top"><h1 id="q">연수 소통방</h1><div id="timer" hidden></div><div id="meta"></div></header>
+ <main id="stage"><canvas id="cv" aria-label="운동장. 방향키나 누르기로 캐릭터를 움직입니다."></canvas>
+  <div id="ans" hidden></div><div id="qr" hidden></div><div id="big" hidden><p></p><span></span><button type="button">닫기</button></div></main>
+ <aside id="side"><h2 id="st">게시판</h2><div id="task" hidden></div><div id="list"></div>
+  <form id="write"><textarea id="txt" rows="2" maxlength="160" placeholder="의견을 적어 주세요" aria-label="의견"></textarea><button class="p">게시판에 붙이기</button></form></aside>
+ <footer id="bar"></footer>
+</div>
+<div id="join"><form><h1>연수 소통방</h1><p id="jp">별명만 적고 들어오세요. 학교와 실명은 적지 않아도 됩니다.</p>
+ <label>방 번호<input id="code" inputmode="numeric" maxlength="8" required></label>
+ <label id="nl">별명<input id="nick" maxlength="8" required></label>
+ <div id="face"><canvas id="pv" width="192" height="276"></canvas><div class="acts"><button type="button" id="bc">옷 색 바꾸기</button><button type="button" id="bh">머리색 바꾸기</button><button type="button" id="br">아무거나 고르기</button></div></div><div id="cast" role="group" aria-label="캐릭터 고르기"></div>
+ <button class="p" id="go">들어가기</button><button type="button" id="gh" hidden>발표자 화면으로 보기</button></form></div>
+<div id="msg" hidden role="status"></div>
+<script src="qrcode.js"></script>
+<script>
+/* ===== 설정: 파이어베이스 값을 넣으면 여러 컴퓨터가 연결됩니다. 비워 두면 연습 모드로 열립니다. ===== */
+const FIREBASE={apiKey:'AIzaSyCCc-nPiC4R-Uux5PE_pbKfGHzNu1d7HGM',authDomain:'sotong-room.firebaseapp.com',databaseURL:'https://sotong-room-default-rtdb.asia-southeast1.firebasedatabase.app',projectId:'sotong-room',appId:'1:447686390232:web:20ed60d34a2f5037dc82ad'};
+const SHEET=''; // 실습용 구글 시트 사본 만들기 주소
+const CAL=`날짜	행사	시간
+3월 15일 월	학급 임원 선거	2교시
+3월 16일 화	교직원 회의	15:00부터 16:00까지
+3월 17일 수	6학년 진단검사	1교시부터 4교시까지
+3월 18일 목	학교운영위원회	15:30부터 17:00까지
+3월 19일 금	소방 훈련	5교시
+3월 22일 월	동아리 조직	6교시
+3월 23일 화	교직원 회의	15:00부터 16:00까지
+3월 24일 수	교직원 연수	14:30부터 16:00까지
+3월 25일 목	방과후학교 시작	14:00부터 14:50까지
+3월 26일 금	교육지원청 방문	15:00부터 16:00까지`;
+/* ===== 연수 순서: 문구를 바꾸면 화면이 바뀝니다. ===== */
+const P=[
+{k:'lobby',t:'입장',q:'들어오신 분은 운동장을 한 바퀴 돌아 주세요'},
+{k:'ask',t:'최근에 오래 걸린 업무',q:'최근에 가장 오래 걸린 업무를 적어 주세요. 수업은 빼고요.'},
+{k:'ox',t:'O X 1',q:'빈 양식에 맞춰 체험학습 안내문 초안 쓰기를 맡긴다',a:'O',w:'빈 양식이고 초안이라 괜찮습니다'},
+{k:'ox',t:'O X 2',q:'AI가 쓴 문장을 생활기록부에 그대로 넣는다',a:'X',w:'2026학년도 기재요령에서 금지합니다'},
+{k:'ox',t:'O X 3',q:'이름을 지운 답안에서 많이 틀린 문항을 찾게 한다',a:'O',w:'다시 가르칠 내용은 선생님이 정합니다'},
+{k:'ox',t:'O X 4',q:'확인하지 않고 학부모에게 바로 문자를 보내게 한다',a:'X',w:'보내기 전에 선생님이 읽어 봅니다'},
+{k:'do',t:'실습 1 아침 브리핑',q:'아침 브리핑 받아 보기',m:6,r:['매일 아침 내 일정과 춘천 날씨를 정리해서 알려 줘. 확인하지 못한 것은 못 했다고 적어 줘. 지금 한 번 먼저 보여 줘.'],c:['오늘 일정이 실제 캘린더와 같은지','날씨를 어디에서 가져왔는지'],b:'지역 이름을 우리 학교가 있는 곳으로 바꿔 보세요.'},
+{k:'ask',t:'쉬는 시간',q:'AI에 맡겨 보고 싶은 업무를 적어 주세요'},
+{k:'zone',t:'2월과 3월 업무',q:'2월과 3월 업무 중에 가장 부담되는 곳으로 가 주세요',o:['교육과정과 진도표','서류 받고 모으기','학부모총회와 상담','새로 맡은 업무 파악']},
+{k:'do',t:'실습 2 학부모총회 날 정하기',q:'학부모총회 날짜 찾고 안내문 쓰기',m:10,cal:1,r:['아래 3월 학사일정을 보고 학부모총회를 15시부터 16시 30분까지 열 수 있는 날을 찾아 줘. 월요일과 금요일은 빼 줘. 캘린더에는 아직 넣지 마.','17일로 할게. 학부모님께 보낼 안내문을 다섯 문장 안으로 써 줘. 장소는 비워 두고, 모르는 내용은 지어내지 마.'],c:['17일과 25일을 찾았는지','18일을 뺀 이유가 맞는지','안내문에 없는 내용이 들어가지 않았는지'],b:'요일 조건을 바꿔서 다시 물어보세요.'},
+{k:'zone',t:'사례를 모으는 곳',q:'수업 사례를 지금 어디에 모으고 계신가요?',o:['따로 모으지 않음','휴대폰 사진첩','컴퓨터 폴더','시트나 노션']},
+{k:'do',t:'실습 3 수업 사례 기록하기',q:'해 본 수업을 말로 기록하기',m:6,sh:1,r:['내가 해 본 수업이나 업무를 말할게. 날짜, 학년과 교과, 한 일, 사용한 요청 문장, 잘 안 된 점, 다음에 바꿀 점으로 나누어 표 한 줄로 정리해 줘. 빠진 내용은 나에게 물어봐.'],c:['내가 말하지 않은 내용이 들어가지 않았는지','잘 안 된 점이 적혀 있는지'],b:'정리한 줄을 사례 기록 시트에 붙여 넣으세요.'},
+{k:'do',t:'실습 4 내 업무 맡겨 보기',q:'내 업무 맡겨 보기',m:9,r:['이 일을 맡기고 싶어. 계획을 세워서 먼저 보여 줘. 필요한 부분이 있으면 나에게 질문해.'],c:['학생 이름과 결재 전 문서를 넣지 않았는지','결과를 그대로 써도 되는지'],b:'막히면 도와주세요를 눌러 주세요.'},
+{k:'ask',t:'실습 소감',q:'실습하면서 잘 된 점과 안 된 점을 적어 주세요'},
+{k:'ask',t:'해 볼 업무',q:'학교에 돌아가서 해 볼 업무를 적어 주세요'}];
+</script>
+<script src="sprite.js"></script>
+<script src="app.js"></script>
+</body></html>
