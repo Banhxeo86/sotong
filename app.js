@@ -107,12 +107,14 @@ function divide(){const a=Object.keys(players);if(!a.length)return say('아직 �
  const n=Math.max(1,Math.ceil(a.length/(TP.s||4))),m={};a.forEach((k,i)=>m[k]=i%n);const gr=(S.gr||0)+1;net.set('state',{...S,i:TI,hid:host?net.id:'',g:m,gn:n,gr,...(net.lock&&{lk:1})});big=null;logTeam(m,gr)}
 const keyOf=t=>S.i+'_'+(S.gr||0)+'_'+t;
 const keep=()=>({...(S.g&&{g:S.g,gn:S.gn,gr:S.gr||0}),...(S.lk&&{lk:1}),...(S.th&&{th:S.th,tp:S.tp}),...(S.hid&&{hid:S.hid})});
-/* 이야기 주제: 이 브라우저에 저장해 두고, 단추를 누르면 모두의 화면에 뜬다 */
+/* 이야기 주제: 이 브라우저에 저장해 두고, 발표자가 넘기면 모두의 화면에 뜬다 */
 let TP={l:['연수에서 힘들었던 순간은 언제였고, 어떻게 해결하셨나요?','선생님은 AI를 어떻게 사용하고 계신가요? 좋은 팁을 공유해 주세요.','AI 덕분에 시간이 가장 많이 줄어든 업무는 무엇인가요?','연수에서 반응이 가장 좋았던 활동은 무엇이었나요? 왜 좋았을까요?'],m:6,s:4};try{const v=JSON.parse(store.get('topics')||'null');if(v?.l?.length&&v.l[0]!='찾학컨에서 반응이 제일 좋았던 건 뭐였나요? 왜 좋았을까요?')TP=v}catch(e){}
 const TI=P.findIndex(p=>p.k==='talk'),topic=()=>S.th?.[S.tp]?.q;
 function startTopic(q){const th={...(S.th||{})};let id=Object.keys(th).find(k=>th[k].q===q);if(!id)id='t'+(Object.keys(th).length+1);th[id]={q,m:TP.m};snap();net.set('state',{...keep(),i:TI,hosted:1,hid:net.id,th,tp:id,...(TP.m>0&&{end:Date.now()+TP.m*60000})});ev('주제','발표자',q,'');say(S.g?'주제를 띄웠습니다':'주제를 띄웠습니다. 모둠 나누기를 눌러 주세요')}
 function openSet(){$('#setl').value=TP.l.join('\n');$('#setm').value=TP.m;$('#sets').value=TP.s;$('#set').hidden=false;$('#setl').focus()}
-function drawTopics(){const b=$('#topics');if(!b)return;const on=P[S.i].k==='talk';b.hidden=!on;if(!on)return;b.replaceChildren(el('b','이야기 주제'),...TP.l.map(q=>{const x=el('button',q);x.type='button';x.title=q;x.setAttribute('aria-pressed',topic()===q);x.onclick=()=>startTopic(q);return x}))}
+/* 주제 고르는 단추는 두지 않는다. 발표자가 넘기면 모두의 화면에 뜬다 */
+const tpAt=()=>TP.l.indexOf(topic()),tpGo=d=>{const q=TP.l[tpAt()+d];if(q)startTopic(q)};
+function drawTopics(){const b=$('#topics');if(!b)return;const on=P[S.i].k==='talk';b.hidden=!on;if(!on)return;const n=tpAt(),L=TP.l.length,B=(l,d,off)=>{const x=el('button',l);x.type='button';x.disabled=off;x.title=TP.l[n+d]||'';x.setAttribute('aria-label',l+' 주제');x.onclick=()=>tpGo(d);return x};b.replaceChildren(B('이전',-1,n<1),el('b',n<0?'주제 '+L+'개':'주제 '+(n+1)+' / '+L),B('다음',1,n>=L-1))}
 /* 늦게 온 사람은 인원이 가장 적은 모둠으로 */
 function place(){if(!net||P[S.i].k!=='talk'||!S.g||!boss())return;const w=Object.keys(players).filter(k=>S.g[k]==null);if(!w.length)return;const m={...S.g},c=Array.from({length:S.gn},(_,t)=>here(t).length);for(const k of w){const t=c.indexOf(Math.min(...c));m[k]=t;c[t]++}net.set('state',{...S,g:m});logTeam(m,S.gr||0)}
 function onTalk(key,id,v){const o=talks[key]??={},b=o[id];if(v===null)delete o[id];else o[id]=v;
@@ -372,8 +374,8 @@ function pbar(){if(host||!me)return;const p=P[S.i],inR=p.k==='talk'&&S.g?.[net.i
 /* ---------- 발표자 아래 칸 ---------- */
 
 function bar(){const b=$('#bar');b.replaceChildren();const B=(l,f,c,id)=>{const e=el('button',l,c);e.type='button';if(id)e.id=id;e.onclick=f;b.append(e);return e};
- if(!host)return;const tr=el('div');tr.id='topics';tr.hidden=true;b.append(tr);
- const go=i=>{snap();return net.set('state',{i:Math.max(0,Math.min(P.length-1,i)),hosted:1,...keep(),hid:net.id})},tb=el('div');tb.id='tabs';P.forEach((p,i)=>{const o=B(p.t,()=>go(i),'',p.qa?'qb':'');o.dataset.i=i;tb.append(o)});b.append(tb);
+ if(!host)return;const tr=el('div');tr.id='topics';tr.hidden=true;
+ const go=i=>{if(P[i]?.k==='talk'&&!topic())return startTopic(TP.l[0]);snap();return net.set('state',{i:Math.max(0,Math.min(P.length-1,i)),hosted:1,...keep(),hid:net.id})},tb=el('div');tb.id='tabs';P.forEach((p,i)=>{const o=B(p.t,()=>go(i),'',p.qa?'qb':'');o.dataset.i=i;tb.append(o)});b.append(tb,tr);
  B('모둠 나누기',()=>{big=null;divide()},'p','gd');B('주제 설정',openSet,'','gt');B('시간 다시 재기',()=>net.set('state',{...S,end:Date.now()+(S.th?.[S.tp]?.m||TP.m||6)*60000}),'','tm');
  const list=()=>Object.values(notes).sort((a,b)=>a.i-b.i||a.t-b.t);
  const tl=()=>Object.keys(talks).sort().flatMap(k=>{const[i,,t]=k.split('_');return Object.values(talks[k]).sort((a,b)=>a.t-b.t).map(m=>({q:P[i]?.t+' '+(+t+1)+'모둠',n:m.n,x:m.x,l:m.l}))});
