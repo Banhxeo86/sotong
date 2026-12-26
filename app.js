@@ -1,7 +1,7 @@
 {
 const $=s=>document.querySelector(s),W=1600,H=900;let host=/(^|[?#&])host/.test(location.search+location.hash);
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
-const store={get(k){try{return localStorage.getItem('sotong.'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('sotong.'+k,v)}catch(e){}}};
+const store={get(k){try{return localStorage.getItem('sotong.'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('sotong.'+k,v)}catch(e){}},del(k){try{localStorage.removeItem('sotong.'+k)}catch(e){}}};
 const say=t=>{const m=$('#msg');m.textContent=t;m.hidden=false;clearTimeout(say.t);say.t=setTimeout(()=>m.hidden=true,2600)};
 const copy=async t=>{let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){const a=el('textarea',t);document.body.append(a);a.select();try{ok=document.execCommand('copy')}catch(_){}a.remove()}say(ok?'복사했습니다':'복사하지 못했습니다. 문장을 직접 선택해 주세요')};
 const rid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
@@ -14,7 +14,10 @@ async function firebaseNet(){
  firebase.initializeApp(FIREBASE);if(FIREBASE.emulator){firebase.database().useEmulator('127.0.0.1',9000)}
  let id;if(FIREBASE.emulator)id=store.get('eid')||(store.set('eid',rid()),store.get('eid'));else{await firebase.auth().signInAnonymously();id=firebase.auth().currentUser.uid}
  const db=firebase.database();let base;
- let lock=false;const subs=new Set;
+ let lock=false,tc=0,rm='',off=0;const subs=new Set;
+ /* 방 번호마다 마지막으로 쓴 시각을 at 에 적어 두고, 6시간이 지난 방은 누구든 화면을 열 때 지운다. 규칙도 지난 방만 지우게 막는다 */
+ const TS=firebase.database.ServerValue.TIMESTAMP,touch=()=>{tc=Date.now();return db.ref().update({['rooms/'+rm+'/at']:TS,['at/'+rm]:TS})},gone=r=>db.ref().update({['rooms/'+r]:null,['at/'+r]:null}).catch(e=>db.ref('at/'+r).remove().catch(()=>{throw e}));
+ let sw=null;const sweep=()=>sw??=(async()=>{try{off=(await db.ref('.info/serverTimeOffset').once('value')).val()||0;const q=await db.ref('at').orderByValue().endAt(Date.now()+off-LIFE-6e4).limitToFirst(50).once('value');for(const r of Object.keys(q.val()||{}))await gone(r).catch(()=>{})}catch(e){}finally{setTimeout(()=>sw=null,2e3)}})();sweep();setInterval(sweep,6e5);
  /* 모둠 방은 talk/장면_차례_모둠 에 따로 저장하고, 규칙이 그 방 사람과 발표자에게만 열어 준다.
     새 규칙이 아직 없는 저장소에서는 의견과 같은 칸에 저장한다. 말: tk, 반응: rm(말 번호)과 e(그림 번호) */
  const tm={},rx={},ri={},emit=k=>tm[k]&&onTalk(tm[k].tk,k,{...tm[k],l:{...rx[k]}});
@@ -22,14 +25,14 @@ async function firebaseNet(){
   if(v===null&&tm[k]){const m=tm[k];delete tm[k];onTalk(m.tk,k,null);return true}if(v===null&&ri[k]){const m=ri[k];delete ri[k];delete rx[m.rm]?.[m.u];emit(m.rm);return true}return false};
  const talkSet=async([,key,k,l,u],v)=>{if(S.lk)return base.child('talk/'+key+'/'+k+(l?'/l/'+u:'')).set(v);const i=+key.split('_')[0];if(!l)return base.child('notes/'+k).set(v&&{...v,i,tk:key});
   const c=base.child('notes/r_'+k+'_'+u);if(rx[k]?.[u]!=null)await c.set(null);if(v!==null)await c.set({u,n:me.n,i,x:'반응',rm:k,e:v,t:Date.now()})};
- return{id,live:true,get lock(){return lock},peek:async r=>{const b=db.ref('rooms/'+r),h=await b.child('host').get();return h.exists()&&h.val()===id?{at:(await b.child('at').get().catch(()=>null))?.val()||0}:null},drop:r=>db.ref('rooms/'+r).remove(),talk(key){if(!S.lk&&!(host&&lock)||subs.has(key))return;subs.add(key);const f=s=>onTalk(key,s.key,s.val()),no=()=>{subs.delete(key);delete talks[key];syncTalk()},q=base.child('talk/'+key);q.on('child_added',f,no);q.on('child_changed',f,()=>{});q.on('child_removed',s=>onTalk(key,s.key,null),()=>{})},async open(r){base=db.ref('rooms/'+r);const h=await base.child('host').get();
-   if(host){if(!h.exists())await base.child('host').set(id);else if(h.val()!==id)throw Error('다른 발표자가 쓰는 방 번호입니다. 번호를 바꿔 주세요.')}
-   else if(!h.exists())throw Error('아직 열리지 않은 방입니다. 번호를 확인해 주세요.');else{const at=await base.child('at').get().then(x=>x.val(),()=>null);if(at&&at<Date.now()-864e5)throw Error('지난 연수 방이라 닫혔습니다. 번호를 다시 확인해 주세요.')}
-   if(host){await base.child('at').set(firebase.database.ServerValue.TIMESTAMP).catch(()=>{});lock=await base.child('ver').set(2).then(()=>true,()=>false);if(lock)base.child('talk').on('child_added',s=>this.talk(s.key));else setTimeout(()=>say('모둠 방 잠금 규칙이 아직 저장소에 없습니다. 가이드의 규칙 바꾸기를 해 주세요'),900)}
-   base.child('state').on('value',s=>onState(s.val()||{i:0}));
-   for(const c of['players','notes']){const h=(k,v)=>c==='notes'&&fromNote(k,v)||onChild(c,k,v),f=s=>h(s.key,s.val());base.child(c).on('child_added',f);base.child(c).on('child_changed',f);base.child(c).on('child_removed',s=>h(s.key,null))}
+ return{id,live:true,get lock(){return lock},peek:async r=>{const b=db.ref('rooms/'+r),h=await b.child('host').get();return h.exists()&&h.val()===id?{at:(await b.child('at').get().catch(()=>null))?.val()||0}:null},sweep,drop:gone,fresh:false,talk(key){if(!S.lk&&!(host&&lock)||subs.has(key))return;subs.add(key);const f=s=>closed||onTalk(key,s.key,s.val()),no=()=>{subs.delete(key);delete talks[key];syncTalk()},q=base.child('talk/'+key);q.on('child_added',f,no);q.on('child_changed',f,()=>{});q.on('child_removed',s=>closed||onTalk(key,s.key,null),()=>{})},async open(r){if(host)await sweep();rm=r;base=db.ref('rooms/'+r);const h=await base.child('host').get();
+   if(host){if(!h.exists()){await base.child('host').set(id);this.fresh=true}else if(h.val()!==id)throw Error('다른 발표자가 쓰는 방 번호입니다. 번호를 바꿔 주세요.')}
+   else if(!h.exists())throw Error('아직 열리지 않은 방입니다. 번호를 확인해 주세요.');else{const at=await base.child('at').get().then(x=>x.val(),()=>null);if(!at)throw Error('아직 열리지 않은 방입니다. 번호를 확인해 주세요.');if(at<Date.now()+off-LIFE)throw Error('지난 연수 방이라 닫혔습니다. 번호를 다시 확인해 주세요.')}
+   if(host){await touch().catch(()=>base.child('at').set(TS)).catch(()=>{});lock=await base.child('ver').set(2).then(()=>true,()=>false);if(lock)base.child('talk').on('child_added',s=>this.talk(s.key));else setTimeout(()=>say('모둠 방 잠금 규칙이 아직 저장소에 없습니다. 가이드의 규칙 바꾸기를 해 주세요'),900)}
+   base.child('state').on('value',s=>closed||onState(s.val()||{i:0}));let seen=false;base.child('host').on('value',s=>{if(s.exists())seen=true;else if(seen)roomClosed()});
+   for(const c of['players','notes']){const h=(k,v)=>closed||c==='notes'&&fromNote(k,v)||onChild(c,k,v),f=s=>h(s.key,s.val());base.child(c).on('child_added',f);base.child(c).on('child_changed',f);base.child(c).on('child_removed',s=>h(s.key,null))}
    db.ref('.info/connected').on('value',s=>{if(s.val()&&me){base.child('players/'+id).onDisconnect().remove();base.child('players/'+id).set(me)}$('#meta').dataset.off=s.val()?'':'1'})},
-  set:(p,v)=>(p.startsWith('talk/')?talkSet(p.split('/'),v):base.child(p).set(v)).catch(()=>say('저장하지 못했습니다. 인터넷 연결을 확인해 주세요')),wipe:()=>base.remove()}}
+  set:(p,v)=>closed?0:(host&&Date.now()-tc>3e5&&touch().catch(()=>{}),p.startsWith('talk/')?talkSet(p.split('/'),v):base.child(p).set(v)).catch(()=>say('저장하지 못했습니다. 인터넷 연결을 확인해 주세요')),wipe:()=>gone(rm)}}
 function demoNet(){
  const id=rid(),T={state:{i:0},players:{},notes:{},talk:{}};let ch;try{ch=new BroadcastChannel('sotong')}catch(e){}
  const ap=(p,v)=>{const a=p.split('/');if(a[0]==='state'&&a.length===1){T.state=v;onState(v)}else if(a[0]==='talk'){setIn(T,p,v);onTalk(a[1],a[2],T.talk[a[1]]?.[a[2]]??null)}else{setIn(T,p,v);onChild(a[0],a[1],T[a[0]][a[1]]??null)}};
@@ -105,7 +108,7 @@ function divide(){const a=Object.keys(players);if(!a.length)return say('아직 �
 const keyOf=t=>S.i+'_'+(S.gr||0)+'_'+t;
 const keep=()=>({...(S.g&&{g:S.g,gn:S.gn,gr:S.gr||0}),...(S.lk&&{lk:1}),...(S.th&&{th:S.th,tp:S.tp}),...(S.hid&&{hid:S.hid})});
 /* 이야기 주제: 이 브라우저에 저장해 두고, 단추를 누르면 모두의 화면에 뜬다 */
-let TP={l:['찾학컨에서 반응이 제일 좋았던 건 뭐였나요? 왜 좋았을까요?','연수 다니면서 힘들었던 순간, 어떻게 넘기셨나요?','AI로 시간을 제일 많이 아낀 업무는 뭐였나요?'],m:6,s:4};try{const v=JSON.parse(store.get('topics')||'null');if(v?.l?.length)TP=v}catch(e){}
+let TP={l:['연수에서 힘들었던 순간은 언제였고, 어떻게 해결하셨나요?','선생님은 AI를 어떻게 사용하고 계신가요? 좋은 팁을 공유해 주세요.','AI 덕분에 시간이 가장 많이 줄어든 업무는 무엇인가요?','연수에서 반응이 가장 좋았던 활동은 무엇이었나요? 왜 좋았을까요?'],m:6,s:4};try{const v=JSON.parse(store.get('topics')||'null');if(v?.l?.length&&v.l[0]!='찾학컨에서 반응이 제일 좋았던 건 뭐였나요? 왜 좋았을까요?')TP=v}catch(e){}
 const TI=P.findIndex(p=>p.k==='talk'),topic=()=>S.th?.[S.tp]?.q;
 function startTopic(q){const th={...(S.th||{})};let id=Object.keys(th).find(k=>th[k].q===q);if(!id)id='t'+(Object.keys(th).length+1);th[id]={q,m:TP.m};snap();net.set('state',{...keep(),i:TI,hosted:1,hid:net.id,th,tp:id,...(TP.m>0&&{end:Date.now()+TP.m*60000})});ev('주제','발표자',q,'');say(S.g?'주제를 띄웠습니다':'주제를 띄웠습니다. 모둠 나누기를 눌러 주세요')}
 function openSet(){$('#setl').value=TP.l.join('\n');$('#setm').value=TP.m;$('#sets').value=TP.s;$('#set').hidden=false;$('#setl').focus()}
@@ -186,7 +189,8 @@ function xlsx(sh){const E=x=>String(x??'').replace(/[\u0000-\u0008\u000b\u000c\u
  const T=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^n>>>1:n>>>1;return n>>>0}),crc=b=>{let c=-1;for(const x of b)c=T[(c^x)&255]^c>>>8;return(c^-1)>>>0},te=new TextEncoder,out=[],cd=[];let off=0,n=0;const u=(...a)=>{const b=new Uint8Array(a.reduce((s,[w])=>s+w,0)),d=new DataView(b.buffer);let p=0;for(const[w,v]of a){w===4?d.setUint32(p,v,true):d.setUint16(p,v,true);p+=w}return b};
  for(const k in f){const nm=te.encode(k),b=te.encode(f[k]),c=crc(b),h=[[2,20],[2,0x800],[2,0],[2,0],[2,0x21],[4,c],[4,b.length],[4,b.length],[2,nm.length],[2,0]];out.push(u([4,0x04034b50],...h),nm,b);cd.push(u([4,0x02014b50],[2,20],...h,[2,0],[2,0],[2,0],[4,0],[4,off]),nm);off+=30+nm.length+b.length;n++}
  const cl=cd.reduce((s,b)=>s+b.length,0);return new Blob([...out,...cd,u([4,0x06054b50],[2,0],[2,0],[2,n],[2,n],[4,cl],[4,off],[2,0])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
-async function saveAll(){snap();const d=new Date,z=x=>String(x).padStart(2,'0'),name='소통방 기록 '+room+' '+d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'-'+z(d.getHours())+z(d.getMinutes())+'.xlsx',b=xlsx(sheets());
+const saveAll=()=>{snap();return saveFile(room,sheets(),new Date)};
+async function saveFile(room,sh,d){const z=x=>String(x).padStart(2,'0'),name='소통방 기록 '+room+' '+d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'-'+z(d.getHours())+z(d.getMinutes())+'.xlsx',b=xlsx(sh);
  if(window.claude?.use){const k=await Promise.race([claude.use('downloads'),new Promise(r=>setTimeout(()=>r(null),4000))]);if(!k){say('이 화면에서는 저장할 수 없습니다');return false}try{await k.save({filename:name,data:b})}catch(e){return false}}
  else{const a=el('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9000)}
  say('기록을 저장했습니다');return true}
@@ -375,7 +379,7 @@ function bar(){const b=$('#bar');b.replaceChildren();const B=(l,f,c,id)=>{const 
  const tl=()=>Object.keys(talks).sort().flatMap(k=>{const[i,,t]=k.split('_');return Object.values(talks[k]).sort((a,b)=>a.t-b.t).map(m=>({q:P[i]?.t+' '+(+t+1)+'모둠',n:m.n,x:m.x,l:m.l}))});
  B('정리 맡길 문장 복사',()=>copy('아래는 연수 참석자들이 적은 의견이야. 비슷한 것끼리 묶어서 가장 많이 나온 것부터 정리해 줘. 의견에 없는 내용은 더하지 마.\n\n'+[...list().map(n=>P[n.i].q+'\t'+n.x),...tl().map(n=>n.q+'\t'+n.x)].join('\n')),'','cp');sndBtn(B);
  B('기록 모두 저장',saveAll);
- let w=0;B('방 비우기',e=>{if(!w){w=1;e.target.textContent='한 번 더 누르면 기록을 저장하고 지웁니다';setTimeout(()=>{w=0;e.target.textContent='방 비우기'},4000)}else saveAll().then(ok=>{if(!ok)return say('저장하지 못해서 지우지 않았습니다');net.wipe();LG={e:[],a:{},t:{}};store.set(lkey(),'');dropRoom(room);say('방을 비웠습니다');if(net.live)setTimeout(()=>location.reload(),1500)})},'dg')}
+ let w=0;B('방 비우기',e=>{if(!w){w=1;e.target.textContent='한 번 더 누르면 기록을 저장하고 지웁니다';setTimeout(()=>{w=0;e.target.textContent='방 비우기'},4000)}else saveAll().then(ok=>{if(!ok)return say('저장하지 못해서 지우지 않았습니다');if(net.live)closed=true;net.wipe();LG={e:[],a:{},t:{}};dropRoom(room);say('방을 비웠습니다');if(net.live)setTimeout(()=>location.reload(),1500)})},'dg')}
 /* ---------- 입장 ---------- */
 const v={k:Math.floor(Math.random()*Sprite.LIST.length),c:null,h:null,sd:0};const pv=()=>{const c=$('#pv').getContext('2d'),t=performance.now(),d=['down','right','up','left'][Math.floor(t/1100)%4];c.clearRect(0,0,192,276);guy(c,v,96,264,6,true,t,d);if(!$('#join').hidden)requestAnimationFrame(pv)};
 const pick=k=>{v.k=k;v.c=v.h=null;document.querySelectorAll('#cast button').forEach((b,i)=>b.setAttribute('aria-pressed',i===k))};
@@ -383,16 +387,27 @@ Sprite.LIST.forEach((l,i)=>{const b=el('button');b.type='button';b.title=l[0];b.
 $('#bc').onclick=()=>{v.c=((v.c??-1)+1)%Sprite.COL.length};$('#bh').onclick=()=>{v.h=((v.h??-1)+1)%Sprite.HC.length};$('#br').onclick=()=>{pick(Math.floor(Math.random()*Sprite.LIST.length));v.c=Math.floor(Math.random()*Sprite.COL.length);v.h=Math.floor(Math.random()*Sprite.HC.length)};
 $('#js').onclick=openSet;$('#setx').onclick=()=>{$('#set').hidden=true};$('#setf').onsubmit=e=>{e.preventDefault();const l=$('#setl').value.split('\n').map(x=>x.trim().slice(0,120)).filter(Boolean);if(!l.length)return say('주제를 한 줄 이상 적어 주세요');TP={l,m:Math.max(0,Math.min(60,+$('#setm').value||0)),s:Math.max(2,Math.min(8,+$('#sets').value||4))};store.set('topics',JSON.stringify(TP));$('#set').hidden=true;if(net)drawTopics();say('주제를 저장했습니다')};
 const m=location.search.match(/[?&]r=(\w+)/);if(m)$('#code').value=m[1];if(!FIREBASE){$('#code').value='1234';$('#nick').value=host?'':'선생님'}
-/* 이 브라우저에서 연 방 목록 */
-const myRooms=()=>{try{return JSON.parse(store.get('rooms')||'[]')}catch(e){return[]}},keepRoom=r=>store.set('rooms',JSON.stringify([{r,t:Date.now()},...myRooms().filter(x=>x.r!==r)].slice(0,40))),dropRoom=r=>store.set('rooms',JSON.stringify(myRooms().filter(x=>x.r!==r)));
-async function listRooms(){const L=myRooms(),b=$('#rooms');b.replaceChildren();b.hidden=true;if(!L.length||!FIREBASE)return;try{net??=await firebaseNet()}catch(e){return}
- const R=await Promise.all(L.map(async x=>({...x,v:await net.peek(x.r).catch(()=>null)})));b.replaceChildren(el('b','내가 연 방'));
- for(const x of R){if(!x.v){dropRoom(x.r);continue}b.hidden=false;const on=x.v.at>Date.now()-864e5,d=el('div'),t=new Date(x.v.at||x.t);d.append(el('b',x.r),el('span',(t.getMonth()+1)+'월 '+t.getDate()+'일에 엶, '+(on?'참석자가 들어올 수 있음':'닫힘')));const go=el('button','들어가기'),rm=el('button','지우기');go.type=rm.type='button';go.onclick=()=>{$('#code').value=x.r;$('#join form').requestSubmit()};let w=0;rm.onclick=()=>{if(!w){w=1;rm.textContent='저장하지 않고 지우기';setTimeout(()=>{w=0;rm.textContent='지우기'},4000);return}net.drop(x.r).then(()=>{dropRoom(x.r);store.set('log.'+x.r,'');d.remove();if(b.children.length<2)b.hidden=true},()=>say('지우지 못했습니다'))};d.append(go,rm);b.append(d)}}
-const hostForm=()=>{$('#gh').hidden=true;$('#jp').textContent='발표자 화면입니다. 방 번호를 정하면 참석자가 그 번호로 들어옵니다.';$('#nl').hidden=true;$('#nick').required=false;$('#face').hidden=$('#cast').hidden=true;$('#go').textContent='방 열기';$('#js').hidden=false;listRooms();if(!$('#code').value)$('#code').value=store.get('room')||String(1000+Math.floor(Math.random()*9000))};
-if(host)hostForm();else if(!FIREBASE){$('#gh').hidden=false;$('#gh').onclick=()=>{host=true;hostForm();$('#join form').requestSubmit()}}
-$('#join form').onsubmit=async e=>{e.preventDefault();const b=$('#go');b.disabled=true;try{room=$('#code').value.replace(/\W/g,'');if(!room)throw Error('방 번호를 적어 주세요');net??=FIREBASE?await firebaseNet():demoNet();
+/* 이 브라우저에서 연 방 목록. 방이 지워져도 기록은 이 브라우저에 30일 남긴다 */
+const LIFE=216e5,myRooms=()=>{try{return JSON.parse(store.get('rooms')||'[]')}catch(e){return[]}},setRooms=L=>store.set('rooms',JSON.stringify(L.slice(0,40))),keepRoom=r=>setRooms([{r,t:Date.now()},...myRooms().filter(x=>x.k||x.r!==r)]),dropRoom=(r,k)=>{const n='rec.'+(k||r);store.del(n);if(!k)store.del('log.'+r);setRooms(myRooms().filter(x=>k?x.k!==k:x.k||x.r!==r))};
+const recOf=x=>{try{const v=JSON.parse(store.get('rec.'+(x.k||x.r))||'null');return v?.sh?v:null}catch(e){return null}};
+/* 지워진 방과 같은 번호로 새로 열면 예전 기록은 따로 둔다 */
+function freshRoom(r){const x=myRooms().find(x=>!x.k&&x.r===r),v=x&&recOf(x);if(v){const k=r+'_'+v.t;store.set('rec.'+k,JSON.stringify(v));setRooms(myRooms().map(y=>y===x||!y.k&&y.r===r?{r,t:v.t,k}:y));store.del('rec.'+r)}store.del('log.'+r);LG={e:[],a:{},t:{}}}
+/* 발표자 화면이 열려 있는 동안 기록을 이 브라우저에도 적어 둔다 */
+let recLast='',closed=false;const keepRec=()=>{if(!host||closed||!net?.live||!room||!$('#join').hidden)return;const sh=sheets(),j=JSON.stringify(sh);if(j===recLast||!sh.some(x=>x[1].length>1))return;recLast=j;store.set('rec.'+room,JSON.stringify({t:Date.now(),sh}))};setInterval(keepRec,4000);addEventListener('pagehide',keepRec);
+function roomClosed(){if(closed)return;closed=true;me=null;say(host?'방이 지워졌습니다. 기록은 첫 화면에서 받을 수 있습니다':'연수 방이 닫혔습니다. 함께해 주셔서 고맙습니다');setTimeout(()=>location.href=location.pathname+(host?'?host':''),2500)}
+const day=t=>{const d=new Date(t);return(d.getMonth()+1)+'월 '+d.getDate()+'일'},left=ms=>{const m=Math.max(1,Math.round(ms/6e4));return m<60?m+'분':Math.floor(m/60)+'시간'+(m%60?' '+m%60+'분':'')};
+async function listRooms(){const b=$('#rooms');b.replaceChildren();b.hidden=true;for(const x of myRooms())if(Date.now()-x.t>2592e6)dropRoom(x.r,x.k);const L=myRooms();if(!L.length||!FIREBASE)return;try{net=await getNet();await net.sweep()}catch(e){return}
+ const R=await Promise.all(L.map(async x=>({...x,v:x.k?null:await net.peek(x.r).catch(()=>undefined)})));b.replaceChildren(el('b','내가 연 방'));
+ for(const x of R){if(x.v===undefined)continue;const rec=recOf(x);if(!x.v&&!rec){dropRoom(x.r,x.k);continue}b.hidden=false;const d=el('div'),B=(t,f)=>{const e=el('button',t);e.type='button';e.onclick=f;d.append(e);return e},out=()=>{dropRoom(x.r,x.k);d.remove();if(b.children.length<2)b.hidden=true};
+  d.append(el('b',x.r),el('span',x.v?left((x.v.at||x.t)+LIFE-Date.now())+' 뒤에 지워짐':day(rec.t)+' 기록, 방은 지워짐'));
+  if(x.v)B('들어가기',()=>{$('#code').value=x.r;$('#join form').requestSubmit()});else B('기록 받기',()=>saveFile(x.r,rec.sh,new Date(rec.t)));
+  let w=0;const rm=B('지우기',()=>{if(!w){w=1;rm.textContent=x.v?'저장하지 않고 지우기':'기록까지 지우기';setTimeout(()=>{w=0;rm.textContent='지우기'},4000);return}x.v?net.drop(x.r).then(out,()=>say('지우지 못했습니다')):out()});b.append(d)}}
+let netP=null;const getNet=()=>netP??=firebaseNet().catch(e=>{netP=null;throw e});
+const hostForm=()=>{$('#gh').hidden=true;$('#jp').textContent='발표자 화면입니다. 방 번호를 정하면 참석자가 그 번호로 들어옵니다. 방은 마지막으로 쓴 지 6시간이 지나면 저절로 지워집니다.';$('#nl').hidden=true;$('#nick').required=false;$('#face').hidden=$('#cast').hidden=true;$('#go').textContent='방 열기';$('#js').hidden=false;listRooms();if(!$('#code').value)$('#code').value=store.get('room')||String(1000+Math.floor(Math.random()*9000))};
+if(FIREBASE)getNet().catch(()=>{});if(host)hostForm();else if(!FIREBASE){$('#gh').hidden=false;$('#gh').onclick=()=>{host=true;hostForm();$('#join form').requestSubmit()}}
+$('#join form').onsubmit=async e=>{e.preventDefault();const b=$('#go');b.disabled=true;try{room=$('#code').value.replace(/\W/g,'');if(!room)throw Error('방 번호를 적어 주세요');net=FIREBASE?await getNet():demoNet();
   if(!host)me={n:$('#nick').value.trim().slice(0,8),k:v.k,c:v.c,h:v.h,x:500+Math.random()*600,y:560+Math.random()*250,s:''};
-  if(host){bar();loadLog()}await net.open(room);if(host){store.set('room',room);loadLog();keepRoom(room)}else push();$('#join').hidden=true;
+  if(host){bar();loadLog()}await net.open(room);if(host){store.set('room',room);if(net.fresh)freshRoom(room);loadLog();keepRoom(room)}else push();$('#join').hidden=true;
   if(host){const u=location.href.split(/[?#]/)[0]+'?r='+room,q=$('#qr');try{const c=qrcode(0,'M');c.addData(u);c.make();q.innerHTML=c.createSvgTag({scalable:true,margin:0})}catch(_){}q.append(el('div',net.live?u.replace(/^https?:\/\//,''):'연습 모드에서는 접속할 수 없습니다'),el('div','방 번호 '+room))}
   onState(S);sFrom=performance.now()+1500;if(!host)snd('join',true)}catch(x){me=null;say(x.message||'연결하지 못했습니다')}b.disabled=false};
 }

@@ -151,7 +151,7 @@ input,textarea{width:100%;border:1.5px solid #aeb4c8;border-radius:12px;padding:
 <section id="qa" hidden aria-label="궁금한 점"><header><h2>궁금한 점</h2><button type="button" id="qax">닫기</button></header><div id="qal"></div><form id="qaf"><input id="qat" maxlength="160" autocomplete="off" placeholder="궁금한 점을 적어 주세요" aria-label="궁금한 점"><button class="p">올리기</button></form></section>
 <div id="set" hidden><form id="setf"><h2>이야기 주제</h2><p>한 줄에 하나씩 적습니다. 모둠 대화 때 단추로 나오고, 누르면 모두의 화면에 뜹니다.</p><textarea id="setl" rows="6" aria-label="이야기 주제"></textarea><div class="rw"><label>이야기 시간(분)<input id="setm" type="number" min="0" max="60"></label><label>한 모둠 인원<input id="sets" type="number" min="2" max="8"></label></div><p>이 컴퓨터에 저장됩니다. 다른 컴퓨터에서 발표한다면 적은 내용을 복사해 가세요.</p><div class="en"><button type="button" id="setx">닫기</button><button class="p">저장</button></div></form></div>
 <div id="msg" hidden role="status"></div>
-<script src="qrcode.js"></script>
+<script src="qrcode.js?v=18ae399f"></script>
 <script>
 /* ===== 설정: 파이어베이스 값을 넣으면 여러 컴퓨터가 연결됩니다. 비워 두면 연습 모드로 열립니다. ===== */
 const FIREBASE={apiKey:'AIzaSyCCc-nPiC4R-Uux5PE_pbKfGHzNu1d7HGM',authDomain:'sotong-room.firebaseapp.com',databaseURL:'https://sotong-room-default-rtdb.asia-southeast1.firebasedatabase.app',projectId:'sotong-room',appId:'1:447686390232:web:20ed60d34a2f5037dc82ad'};
@@ -174,6 +174,6 @@ const P=[
 {k:'ask',t:'모둠 의견',q:'모둠에서 이런 이야기가 나왔습니다'},
 {k:'ask',qa:1,t:'궁금한 점',q:'궁금한 점에 답해 드리겠습니다'}];
 </script>
-<script src="sprite.js"></script>
-<script src="app.js"></script>
+<script src="sprite.js?v=a651e136"></script>
+<script src="app.js?v=13342ae5"></script>
 </body></html>
