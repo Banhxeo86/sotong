@@ -66,11 +66,11 @@
    }
   },
   "at": {
-   ".read": "auth != null && query.orderByValue && query.endAt <= now - 21600000",
+   ".read": "auth != null && query.orderByValue && query.endAt <= (now - 21600000) + ''",
    ".indexOn": ".value",
    "$r": {
-    ".write": "auth != null && ((newData.exists() && root.child('rooms/'+$r+'/host').val() === auth.uid) || (!newData.exists() && (data.val() < now - 21600000 || root.child('rooms/'+$r+'/host').val() === auth.uid || !root.child('rooms/'+$r).exists())))",
-    ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+    ".write": "auth != null && ((newData.exists() && root.child('rooms/'+$r+'/host').val() === auth.uid) || (!newData.exists() && ((data.isString() && data.val() < (now - 21600000) + '') || root.child('rooms/'+$r+'/host').val() === auth.uid || !root.child('rooms/'+$r).exists())))",
+    ".validate": "newData.isString() && newData.val().length === 13 && newData.val() <= (now + 60000) + ''"
    }
   }
  }

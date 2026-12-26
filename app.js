@@ -15,9 +15,9 @@ async function firebaseNet(){
  let id;if(FIREBASE.emulator)id=store.get('eid')||(store.set('eid',rid()),store.get('eid'));else{await firebase.auth().signInAnonymously();id=firebase.auth().currentUser.uid}
  const db=firebase.database();let base;
  let lock=false,tc=0,rm='',off=0;const subs=new Set;
- /* 방 번호마다 마지막으로 쓴 시각을 at 에 적어 두고, 6시간이 지난 방은 누구든 화면을 열 때 지운다. 규칙도 지난 방만 지우게 막는다 */
- const TS=firebase.database.ServerValue.TIMESTAMP,touch=()=>{tc=Date.now();return db.ref().update({['rooms/'+rm+'/at']:TS,['at/'+rm]:TS})},gone=r=>db.ref().update({['rooms/'+r]:null,['at/'+r]:null}).catch(e=>db.ref('at/'+r).remove().catch(()=>{throw e}));
- let sw=null;const sweep=()=>sw??=(async()=>{try{off=(await db.ref('.info/serverTimeOffset').once('value')).val()||0;const q=await db.ref('at').orderByValue().endAt(Date.now()+off-LIFE-6e4).limitToFirst(50).once('value');for(const r of Object.keys(q.val()||{}))await gone(r).catch(()=>{})}catch(e){}finally{setTimeout(()=>sw=null,2e3)}})();sweep();setInterval(sweep,6e5);
+ /* 방 번호마다 마지막으로 쓴 시각을 at 에 적어 두고, 6시간이 지난 방은 누구든 화면을 열 때 지운다. 규칙도 지난 방만 지우게 막는다. 규칙의 조회 조건은 글자 비교만 되므로 at 에는 시각을 글자로 적는다 */
+ const TS=firebase.database.ServerValue.TIMESTAMP,touch=()=>{tc=Date.now();return db.ref().update({['rooms/'+rm+'/at']:TS,['at/'+rm]:String(Date.now()+off)})},gone=r=>db.ref().update({['rooms/'+r]:null,['at/'+r]:null}).catch(e=>db.ref('at/'+r).remove().catch(()=>{throw e}));
+ let sw=null;const sweep=()=>sw??=(async()=>{try{off=(await db.ref('.info/serverTimeOffset').once('value')).val()||0;const q=await db.ref('at').orderByValue().endAt(String(Date.now()+off-LIFE-6e4)).limitToFirst(50).once('value');for(const r of Object.keys(q.val()||{}))await gone(r).catch(()=>{})}catch(e){}finally{setTimeout(()=>sw=null,2e3)}})();sweep();setInterval(sweep,6e5);
  /* 모둠 방은 talk/장면_차례_모둠 에 따로 저장하고, 규칙이 그 방 사람과 발표자에게만 열어 준다.
     새 규칙이 아직 없는 저장소에서는 의견과 같은 칸에 저장한다. 말: tk, 반응: rm(말 번호)과 e(그림 번호) */
  const tm={},rx={},ri={},emit=k=>tm[k]&&onTalk(tm[k].tk,k,{...tm[k],l:{...rx[k]}});
